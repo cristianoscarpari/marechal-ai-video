@@ -1,4 +1,42 @@
-# MARECHAL AI VIDEO v1.2
+# MARECHAL AI VIDEO v2 — link ou foto → tudo pronto
+
+Cole o **link do produto** OU envie a **foto**: o site lê nome/preço/descrição/foto da página,
+a IA escreve roteiro, título e legenda com 5 hashtags, e o vídeo vertical **9:16 (720×1280, ~14s)**
+é montado e gravado **no próprio navegador, sem custo e sem chave** (canvas + MediaRecorder,
+MP4 quando o navegador suporta, senão WebM). Next.js 15 + React 19 + TypeScript, mobile-first,
+preto e verde neon, pt-BR.
+
+## Como funciona (v2, modo principal grátis)
+1. **Link ou foto**: `POST /api/import-link` busca a página com proteção anti-SSRF (só http/https
+   público, portas 80/443, bloqueio de localhost/IPs privados/metadata, DNS conferido, poucos
+   redirects validados um a um, timeout e limite de 2 MB) e extrai nome, preço, descrição e imagem
+   de OpenGraph/Twitter/JSON-LD/microdata. **Preço que a página não informa fica em branco — nunca inventado.**
+   Lojas que bloqueiam robôs (403/captcha) retornam erro claro pedindo a foto.
+2. **Texto por IA gratuita**: `POST /api/ai-copy` tenta, nesta ordem, Pollinations (anônimo, sem chave),
+   Groq (`GROQ_API_KEY`), Gemini (`GEMINI_API_KEY`), OpenRouter modelo `:free` (`OPENROUTER_API_KEY`)
+   e, por último, um template local que sempre entrega. Resposta da IA é validada (JSON, tamanhos,
+   exatamente 5 hashtags); inválida cai para o próximo provedor. A tela mostra qual provedor foi usado.
+3. **Vídeo no navegador** (`lib/video-maker.ts`): fundo desfocado da própria foto, zoom/pan suave,
+   tarja de preço pulsante, legendas grandes por cena (gancho → 3 benefícios → CTA "vitrine"),
+   barra de progresso, gravação via `canvas.captureStream` + `MediaRecorder` (prefere MP4).
+   Foto vinda de link externo passa por `GET /api/image-proxy` (anti-SSRF, só imagem, máx. 8 MB)
+   para não travar no CORS do canvas.
+4. **Voz**: `speechSynthesis` pt-BR toca durante a montagem/prévia. Limite honesto: a voz **não entra
+   no arquivo baixado** (o navegador não permite capturar essa fala); o vídeo sai com legendas.
+
+### Limites honestos do modo grátis
+- É uma **animação profissional da foto** (zoom/pan/legendas), não vídeo gerado por modelo de IA.
+- Pollinations/Groq/Gemini/OpenRouter free têm **limites de uso e podem sair do ar**; por isso a cadeia
+  com fallback até o template local. Nenhum deles é "ilimitado garantido".
+- Importação depende dos dados que a loja expõe na página; preço/foto podem faltar.
+- MediaRecorder: Chrome/Android grava MP4 ou WebM conforme a versão; a extensão do download reflete o real.
+
+## Modo IA de vídeo avançado (opcional, pago)
+O fluxo v1.2 continua em "Modo IA de vídeo avançado": modelo image-to-video via Hugging Face/fal-ai.
+**O Hugging Face não tem mais crédito grátis mensal — é pago por uso** e exige `HF_TOKEN` no servidor.
+Sem token/saldo, esse modo responde erro claro e o modo grátis segue funcionando.
+
+---
 
 Vídeo publicitário **vertical 9:16** a partir da foto do produto. Next.js 15 + React 19 + TypeScript, mobile-first, preto e verde neon, pt-BR.
 
@@ -23,7 +61,7 @@ Documentação oficial do formato fila/polling:
 - **`image_url` com data URI base64**: a página do `wan-i2v` descreve apenas "URL of the input image", sem citar data URI. Modelos fal vizinhos documentam explicitamente "publicly accessible or base64 data URI" (ex.: https://fal.ai/models/wan/v2.6/image-to-video/api e https://fal.ai/models/fal-ai/wan-25-preview/image-to-video/api), e o SDK do HF envia `image_url` como data URI no image-to-video via fal. Mantemos a data URI **com ressalva: não confirmado documentalmente para o wan-i2v especificamente** — só o teste com token/créditos reais confirma. Se o provedor recusar (422), a tela mostra o erro e o caminho é trocar de modelo ou hospedar a foto em URL pública.
 - Via Hugging Face: o router expõe o provedor fal-ai em `https://router.huggingface.co/fal-ai/{modelo}?_subdomain=queue` (docs: https://huggingface.co/docs/inference-providers/index). O mapeamento específico do `wan-i2v` nesse router **não foi confirmado em página oficial** — depende de teste com token real.
 - Alternativa mais pesada e cara: `wan/v2.2-a14b/image-to-video` (cobrança por segundo de vídeo; 720p custa mais que 480p). Troque via `HF_VIDEO_MODEL`, sem tocar no código.
-- Hugging Face Inference Providers: contas gratuitas recebem **poucos créditos mensais**; esgotados, é **pago por uso** (erro 402 tratado na tela). **Não há geração gratuita ilimitada.**
+- Hugging Face Inference Providers: **não há mais crédito grátis mensal**; é **pago por uso** (erro 402 tratado na tela). **Não há geração gratuita ilimitada.**
 
 ## Limitações reais
 - Arquitetura assíncrona: nenhuma função espera a geração. Submit e cada consulta de status são chamadas curtas, bem abaixo do limite de ~60s da Vercel Hobby. Quem espera é o navegador (polling até 5 min); se a fila passar disso, a tela avisa com honestidade e para de esperar.
@@ -33,7 +71,8 @@ Documentação oficial do formato fila/polling:
 ## Variáveis de ambiente
 | Variável | Onde | Obrigatória |
 |---|---|---|
-| `HF_TOKEN` | Servidor (Vercel) | Sim — sem ela a API responde 503 explicando |
+| `HF_TOKEN` | Servidor (Vercel) | Não — só p/ modo IA avançado pago; sem ela esse modo responde 503 explicando |
+| `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | Servidor | Não — IAs de texto gratuitas opcionais (Pollinations já funciona sem chave) |
 | `HF_VIDEO_MODEL` | Servidor | Não — padrão `wan-i2v` |
 | `HF_VIDEO_ENDPOINT` | Servidor | Não — endpoint completo alternativo do provedor |
 | `NEXT_PUBLIC_ADSENSE_CLIENT` | Público | Não — futuro AdSense; sem ela só aparece o espaço reservado |
@@ -52,7 +91,7 @@ npm run dev
 2. **Vercel** (vercel.com, login com GitHub): *Add New → Project → Import* o repositório `marechal-ai-video`.
 3. Em **Environment Variables**, adicione `HF_TOKEN` com seu token do Hugging Face (huggingface.co → Settings → Access Tokens). Opcional: `HF_VIDEO_MODEL`.
 4. Toque em **Deploy** e aguarde. O endereço público só existe depois que o deploy confirmar — não antes.
-5. Abra o endereço no Motorola, envie uma foto e teste. Se aparecer erro de créditos, é o limite gratuito do HF, não defeito do site. Se der timeout de fila, tente de novo em horário de menos fila.
+5. Abra o endereço no Motorola, envie uma foto e teste. Se aparecer erro de créditos, é falta de saldo pago no HF, não defeito do site. O modo grátis (link/foto) não precisa disso. Se der timeout de fila, tente de novo em horário de menos fila.
 
 ## Publicidade
 Componente `components/AdSlot.tsx` reserva topo e rodapé. Com `NEXT_PUBLIC_ADSENSE_CLIENT` configurado e conta AdSense aprovada, o script carrega; sem isso, nenhum anúncio real é exibido.
@@ -71,4 +110,4 @@ Componente `components/AdSlot.tsx` reserva topo e rodapé. Com `NEXT_PUBLIC_ADSE
 ## Persistência, segurança de consulta e custos
 - **Sem banco de dados (custo R$ 0)**: o ID e o segredo da tarefa ficam no navegador (24h), mas o registro no servidor é **volátil** (memória da instância serverless). Reinicialização ou troca de instância apaga o registro e a consulta falha honestamente com 404 genérico — nesse caso, gere de novo. Evolução futura sem contratar agora: banco gratuito como **Neon** ou **Supabase**.
 - **Token de tarefa**: na submissão o servidor gera um segredo aleatório (crypto, 32 bytes) e guarda só o **hash SHA-256** em memória. `GET /api/product-video/status` exige o segredo **exclusivamente** no header `x-task-secret` (query string é recusada, para o segredo não vazar em log/histórico); sem segredo, com segredo errado ou registro expirado, responde **404 genérico** sem vazar se a tarefa existe. Alterar o ID não dá acesso à tarefa de outro usuário.
-- **Controle de custos**: a trava de "uma geração por vez" existe **só no navegador** (botão travado até concluir/falhar/expirar) e a idempotência do servidor é best-effort por instância — **não há trava global do site**; outras abas, pessoas ou instâncias podem gerar ao mesmo tempo e consumir créditos. A interface avisa **antes** de gerar que a submissão consome créditos do Hugging Face do dono do site, que o gratuito mensal é pequeno e depois é pago por uso. Se o provedor informar custo/uso, a tela exibe; se não informar, nenhum número é inventado.
+- **Controle de custos**: a trava de "uma geração por vez" existe **só no navegador** (botão travado até concluir/falhar/expirar) e a idempotência do servidor é best-effort por instância — **não há trava global do site**; outras abas, pessoas ou instâncias podem gerar ao mesmo tempo e consumir créditos. A interface avisa **antes** de gerar que a submissão consome créditos do Hugging Face do dono do site, que não há crédito grátis mensal e é pago por uso. Se o provedor informar custo/uso, a tela exibe; se não informar, nenhum número é inventado.

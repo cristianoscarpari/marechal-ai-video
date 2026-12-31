@@ -1,8 +1,8 @@
 {
   "name": "marechal-ai-video",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "MARECHAL AI VIDEO v1.2 — vídeo publicitário vertical 9:16 a partir de foto de produto",
+  "description": "MARECHAL AI VIDEO v2 — link ou foto do produto vira vídeo publicitário 9:16 pronto, grátis",
   "engines": {
     "node": ">=20"
   },
@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/idempotency.test.mjs tests/queue-image.test.mjs && node --test tests/http.test.mjs"
+    "test": "node --experimental-strip-types --test tests/idempotency.test.mjs tests/queue-image.test.mjs tests/v2.test.mjs && node --test tests/http.test.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",
